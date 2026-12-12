@@ -4,3 +4,5 @@ pywin32
 comtypes
 pyinstaller
 keyboard
+truststore
+certifi

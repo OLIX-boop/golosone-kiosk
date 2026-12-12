@@ -299,6 +299,7 @@
   <div class="pinbox">
     <div class="title">Area personale</div>
     <div class="ver" id="ver"></div>
+    <div class="ver" id="updstat"></div>
     <div class="dots" id="dots"></div>
     <div class="keys" id="keys"></div>
     <div class="pinact">
@@ -444,6 +445,8 @@ async function start(){
   api = MOCK ? mock : window.pywebview.api;
   cfg = await api.config();
   $("ver").textContent = cfg.version ? "Versione " + cfg.version : "";
+  if(cfg.update){ $("updstat").textContent = "Aggiornamenti: " + cfg.update.msg;
+    $("updstat").style.color = cfg.update.ok ? "var(--ok)" : "var(--err)"; }
   $("bname").textContent = cfg.brand.nome; $("bsub").textContent = cfg.brand.sottotitolo;
   $("cancelBtn").style.display = cfg.cancel_enabled ? "block" : "none";
   if(MOCK){ document.body.insertAdjacentHTML("beforeend",'<div class="demo">DEMO – dati finti</div>'); let n=0; $("idle").onclick = ()=>{ if(++n%3===0){ mock.st.scan_error=Date.now(); } else api.scan("DEMO"); }; }

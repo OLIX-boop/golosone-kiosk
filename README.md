@@ -126,7 +126,11 @@ le **Release** di questo repository:
   le impostazioni nuove introdotte da una versione vengono solo aggiunte;
 - una release con errori di sintassi viene rifiutata prima di toccare qualsiasi file;
 - se la nuova versione va in errore entro 30 s, si torna da soli alla precedente;
-- se l'overlay si chiude per un errore viene riavviato (massimo 5 volte all'ora).
+- se l'overlay si chiude per un errore viene riavviato (massimo 5 volte all'ora);
+- se Windows non ha il certificato di GitHub (`CERTIFICATE_VERIFY_FAILED`, tipico dei PC dove non
+  si apre mai un browser) usa `truststore` (verifica nativa di Windows) o `certifi`, installandoli da solo se mancano.
+
+Nell'area personale c'è sempre l'esito dell'ultimo controllo (*Aggiornamenti: …*).
 
 Dall'area personale, il tasto **Aggiorna** cerca subito una nuova versione senza riavviare il PC.
 

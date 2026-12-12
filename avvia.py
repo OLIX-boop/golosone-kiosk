@@ -9,14 +9,15 @@
 #      - va in errore entro 30 s da un aggiornamento -> torna alla versione precedente
 #      - va in errore piu' tardi            -> lo riavvia (max 5 volte all'ora)
 # config.json, i log e i backup non vengono mai sovrascritti.
-import io, json, os, re, shutil, subprocess, sys, tempfile, time, zipfile, py_compile
-import urllib.request
+import io, json, os, re, shutil, ssl, subprocess, sys, tempfile, time, zipfile, py_compile
+import importlib, urllib.error, urllib.request
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 LOGFILE = os.path.join(BASE, "kiosk_log.txt")
 UPDATE_EXIT = 3
 KEEP_FILES = {"config.json", "kiosk_log.txt", "kiosk_log.txt.old", "test_lettura.txt",
-              "calibra_log.txt", "controlli_passepartout.txt", "VERSION"}
+              "calibra_log.txt", "controlli_passepartout.txt", "VERSION", "update_status.json"}
+STATUS_FILE = os.path.join(BASE, "update_status.json")
 KEEP_DIRS = {"backup", "dist", "build", "__pycache__", ".git"}
 SKIP_FROM_RELEASE = {"docs", ".github"}  # non servono sulla cassa
 
@@ -61,11 +62,73 @@ def vtuple(v):
     return tuple(int(x) for x in re.findall(r"\d+", v)) or (0,)
 
 
+# --- HTTPS verso GitHub -------------------------------------------------------------
+# Su Windows Python usa solo i certificati gia' salvati nel PC: se il certificato radice di
+# GitHub non e' mai stato scaricato (succede su PC dove non si apre mai un browser) la
+# connessione fallisce con CERTIFICATE_VERIFY_FAILED. Per questo si prova, in ordine:
+#   1. truststore: usa la verifica nativa di Windows (che scarica da sola le radici mancanti)
+#   2. certifi: elenco di certificati di Mozilla, indipendente dal PC
+#   3. i certificati di sistema di Python
+# Se truststore/certifi mancano vengono installati con pip (pip ha i suoi certificati).
+_cert_libs_tried = False
+
+
+def _ssl_contexts():
+    try:
+        import truststore
+        yield "truststore", truststore.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    except Exception:
+        pass
+    try:
+        import certifi
+        yield "certifi", ssl.create_default_context(cafile=certifi.where())
+    except Exception:
+        pass
+    yield "sistema", ssl.create_default_context()
+
+
+def _is_cert_error(e):
+    return isinstance(getattr(e, "reason", e), ssl.SSLCertVerificationError) or "CERTIFICATE_VERIFY_FAILED" in str(e)
+
+
+def _install_cert_libs():
+    global _cert_libs_tried
+    if _cert_libs_tried:
+        return False
+    _cert_libs_tried = True
+    log("certificati di GitHub non verificabili: installo truststore e certifi")
+    try:
+        r = subprocess.run([python_console(), "-m", "pip", "install", "--disable-pip-version-check",
+                            "truststore", "certifi"], capture_output=True, text=True, timeout=240,
+                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        log("pip exit", r.returncode, (r.stdout + r.stderr)[-300:].replace("\n", " | "))
+        importlib.invalidate_caches()
+        return r.returncode == 0
+    except Exception as e:
+        log("installazione truststore/certifi fallita:", e)
+        return False
+
+
 def http_get(url, timeout):
     req = urllib.request.Request(url, headers={"User-Agent": "golosone-kiosk-updater",
                                                "Accept": "application/vnd.github+json"})
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        return r.read()
+    last = None
+    for attempt in range(2):
+        for name, ctx in _ssl_contexts():
+            try:
+                with urllib.request.urlopen(req, timeout=timeout, context=ctx) as r:
+                    data = r.read()
+                if name != "truststore":
+                    log("connessione a GitHub riuscita con i certificati:", name)
+                return data
+            except urllib.error.URLError as e:
+                if not _is_cert_error(e):
+                    raise
+                last = e
+        if attempt == 0 and _install_cert_libs():
+            continue
+        break
+    raise last
 
 
 def latest_release(u):
@@ -178,6 +241,14 @@ def install(tag, zip_bytes):
         shutil.rmtree(tmp, ignore_errors=True)
 
 
+def write_status(ok, msg):
+    try:
+        with open(STATUS_FILE, "w", encoding="utf-8") as f:
+            json.dump({"time": time.strftime("%d/%m %H:%M"), "ok": ok, "msg": msg}, f, ensure_ascii=False)
+    except Exception:
+        pass
+
+
 def check_and_update():
     """Ritorna la cartella di backup se ha aggiornato, altrimenti None. Non blocca mai l'avvio."""
     u = upd_cfg()
@@ -188,15 +259,20 @@ def check_and_update():
         tag, url = latest_release(u)
     except Exception as e:
         log("controllo aggiornamenti non riuscito (avvio comunque):", type(e).__name__, e)
+        write_status(False, "GitHub non raggiungibile" + (" (certificati)" if _is_cert_error(e) else ""))
         return None
     if vtuple(tag) <= vtuple(cur):
         log("versione installata %s: aggiornata" % cur)
+        write_status(True, "aggiornata (ultima: %s)" % tag)
         return None
     log("nuova versione disponibile: %s (installata %s)" % (tag, cur))
     try:
-        return install(tag, http_get(url, 60))
+        b = install(tag, http_get(url, 60))
+        write_status(True, "aggiornata a %s" % tag)
+        return b
     except Exception as e:
         log("aggiornamento NON installato (resta %s):" % cur, type(e).__name__, e)
+        write_status(False, "%s non installata: %s" % (tag, type(e).__name__))
         return None
 
 
@@ -218,7 +294,8 @@ def main():
     crashes = []
     while True:
         t0 = time.time()
-        rc = subprocess.call([sys.executable, os.path.join(BASE, "app.py")], cwd=BASE)
+        env = dict(os.environ, GOLOSONE_LAUNCHER="1")
+        rc = subprocess.call([sys.executable, os.path.join(BASE, "app.py")], cwd=BASE, env=env)
         alive = time.time() - t0
         if rc == 0:
             log("overlay chiuso")

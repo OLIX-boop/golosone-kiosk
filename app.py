@@ -1113,7 +1113,7 @@ class Api:
             return None
         try:
             with open(LOGFILE, encoding="utf-8") as f:
-                return "".join(f.readlines()[-45:])
+                return "".join(f.readlines()[-250:])
         except Exception as e:
             return "log non disponibile: %s" % e
 
@@ -1126,7 +1126,17 @@ class Api:
                 ver = f.read().strip()
         except Exception:
             ver = "sviluppo"
-        return {"brand": CFG["brand"], "cancel_enabled": bool(CFG.get("cancel_macro")), "version": ver}
+        if os.environ.get("GOLOSONE_LAUNCHER") != "1":
+            upd = {"ok": False, "msg": "avviato senza avvia.py: aggiornamenti disattivati"}
+        else:
+            try:
+                with open(os.path.join(BASE, "update_status.json"), encoding="utf-8") as f:
+                    s = json.load(f)
+                upd = {"ok": s.get("ok", False), "msg": "%s · %s" % (s.get("time", ""), s.get("msg", ""))}
+            except Exception:
+                upd = {"ok": False, "msg": "nessun controllo registrato"}
+        return {"brand": CFG["brand"], "cancel_enabled": bool(CFG.get("cancel_macro")), "version": ver,
+                "update": upd}
 
     def staff_update(self, pin):
         """Chiude l'overlay con codice 3: avvia.py cerca l'aggiornamento e lo riapre."""
