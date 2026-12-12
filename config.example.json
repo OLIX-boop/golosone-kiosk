@@ -122,5 +122,6 @@
     "enabled": true,
     "repo": "OLIX-boop/golosone-kiosk",
     "check_timeout_s": 6
-  }
+  },
+  "after_pay_grace_s": 20
 }

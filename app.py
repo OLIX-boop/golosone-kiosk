@@ -20,7 +20,8 @@ state = {"connected": False, "total": "0,00", "pieces": 0, "items": [], "has_car
          "dialog": False, "dialog_title": "", "scanning": False, "busy": False,
          "scan_error": 0, "cancel_error": 0, "cancel_ok": 0, "pay_error": 0,
          "pos_active": False, "pos_status": "", "pay_result": {"id": 0, "ok": None, "msg": ""}}
-pay = {"active": False, "t0": 0, "fail_msg": "", "last_click": 0}
+pay = {"active": False, "t0": 0, "fail_msg": "", "last_click": 0, "done_t": 0}
+seen_dialogs = set()  # titoli dei popup sconosciuti gia' scritti nel log
 cmds = queue.Queue()
 window = None
 overlay_visible = True
@@ -952,6 +953,17 @@ def pos_worker():
                 state["scanning"] = False
                 state["scan_error"] = time.time()
                 dl = handle_dialogs(pos)
+            for t in dl:
+                if t not in seen_dialogs:
+                    seen_dialogs.add(t)
+                    log("popup sconosciuto di Passepartout: %r" % t)
+            # durante il pagamento e subito dopo (stampa dello scontrino) le finestre di Passepartout
+            # non tolgono l'overlay: il cliente deve vedere l'animazione, non il gestionale
+            grace = CFG.get("after_pay_grace_s", 20)
+            if dl and (pay["active"] or time.time() - pay["done_t"] < grace):
+                if not busy:
+                    keep_on_top()
+                dl = []
             state["dialog"] = bool(dl)
             state["dialog_title"] = dl[0] if dl else ""
             if not busy:
@@ -994,6 +1006,8 @@ def pos_worker():
 
 def pay_done(ok, msg):
     pay["active"] = False
+    if ok:
+        pay["done_t"] = time.time()  # da qui parte la tolleranza per la stampa dello scontrino
     r = state["pay_result"]
     state["pay_result"] = {"id": r["id"] + 1, "ok": ok, "msg": msg}
     log("pagamento", "RIUSCITO" if ok else "FALLITO", msg)
