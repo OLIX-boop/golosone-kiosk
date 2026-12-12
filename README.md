@@ -105,7 +105,7 @@ py -m pip install -r requirements.txt
 copy config.example.json config.json
 ```
 
-Modifica `staff_pin` in `config.json` (il file è escluso da git), poi:
+Modifica `staff_pin` in `config.json` (solo cifre; il file è escluso da git e, se manca, viene creato dall'esempio con PIN `1234`), poi:
 
 ```bat
 py app.py --test     :: verifica che legga carrello, totale e pezzi

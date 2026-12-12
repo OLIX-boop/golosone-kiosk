@@ -10,10 +10,12 @@ FROZEN = getattr(sys, "frozen", False)
 BASE = os.path.dirname(os.path.abspath(sys.executable if FROZEN else __file__))
 UI_DIR = os.path.join(getattr(sys, "_MEIPASS", BASE), "ui")
 _cfg_path = os.path.join(BASE, "config.json")
-if not os.path.exists(_cfg_path):  # primo avvio: si parte dall'esempio (copialo in config.json e cambia il PIN)
-    _cfg_path = os.path.join(BASE, "config.example.json")
+if not os.path.exists(_cfg_path):  # primo avvio: config.json si crea dall'esempio (poi cambia il PIN)
+    import shutil
+    shutil.copyfile(os.path.join(BASE, "config.example.json"), _cfg_path)
 with open(_cfg_path, encoding="utf-8") as f:
     CFG = json.load(f)
+CFG["staff_pin"] = re.sub(r"\D", "", str(CFG.get("staff_pin", ""))) or "1234"  # il tastierino e' solo numerico
 
 WIN_TITLE = "Golosone Kiosk"
 state = {"connected": False, "total": "0,00", "pieces": 0, "items": [], "has_cart": False,

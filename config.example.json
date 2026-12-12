@@ -1,6 +1,6 @@
 {
   "window_title_re": ".*Passepartout Retail.*KIOSK.*",
-  "staff_pin": "CAMBIAMI",
+  "staff_pin": "1234",
   "staff_pause_s": 60,
   "exit_hotkey": "ctrl+alt+q",
   "poll_ms": 200,
