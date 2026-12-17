@@ -49,7 +49,10 @@ Passepartout resta il sistema vero (articoli, scontrino fiscale, POS): nessuna m
   Il pulsante *"Prosegui con emissione scontrino"* (scontrino senza pagamento) **non può essere premuto**: è bloccato nel codice.
 - **Annulla spesa**: esegue da solo ☰ → Cancella → OK su Passepartout e verifica che il carrello sia vuoto.
 - **Letture non riuscite**: avviso per il cliente; i popup di errore lettura vengono chiusi automaticamente.
-- **Area personale** protetta da PIN: uscita, pausa di 60 s, visualizzazione del log a schermo.
+- **Area personale** protetta da PIN: *Esci* (solo l'overlay), *Chiudi tutto* (overlay e Passepartout, solo a carrello vuoto),
+  pausa di 60 s, log a schermo, aggiornamento.
+- **Un solo avvio**: il collegamento apre prima Passepartout (cercando il suo collegamento su desktop e menu Start)
+  e poi l'overlay; se il personale chiude Passepartout, l'overlay si chiude con lui.
 - **Robusto**: se Passepartout è chiuso l'overlay si nasconde; un popup sconosciuto viene lasciato al personale;
   un watchdog registra nel log il punto esatto di un eventuale blocco.
 

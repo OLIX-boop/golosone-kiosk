@@ -894,6 +894,7 @@ def pos_worker():
     worker_ident[0] = threading.get_ident()
     pos = Pos()
     pending = None
+    seen_pp = [0.0]  # ultima volta che Passepartout era aperto (0 = mai visto)
     focus_t = [0.0]
     sig = None
     last_items = 0
@@ -909,9 +910,18 @@ def pos_worker():
         if w is None:
             state["connected"] = False
             set_overlay(False)
+            # Passepartout chiuso dal personale: l'overlay si chiude con lui (stesso ciclo di vita)
+            gone = CFG.get("close_with_passepartout_s", 10)
+            if gone and seen_pp[0] and time.time() - seen_pp[0] > gone:
+                log("Passepartout chiuso: chiudo anche l'overlay")
+                try:
+                    window.destroy()
+                finally:
+                    os._exit(0)
             time.sleep(1)
             continue
         state["connected"] = True
+        seen_pp[0] = time.time()
 
         try:
             if cmd == "scanned":  # il lettore ha scritto direttamente in Passepartout
@@ -919,6 +929,17 @@ def pos_worker():
                 pending = {"t0": time.time(), "before": (bt, bp)}
                 state["scanning"] = True
                 log("lettura vista:", code)
+            elif cmd == "close_all":
+                log("chiudi tutto: chiudo Passepartout e l'overlay")
+                try:
+                    import win32gui, win32con
+                    win32gui.PostMessage(pos.main.handle, win32con.WM_CLOSE, 0, 0)
+                except Exception as e:
+                    log("chiusura Passepartout:", e)
+                try:
+                    window.destroy()
+                finally:
+                    os._exit(0)  # eventuali conferme di Passepartout restano visibili al personale
             elif cmd == "refocus":
                 pos.focus_code()
             elif cmd == "scan" and arg:
@@ -1181,6 +1202,15 @@ class Api:
             threading.Thread(target=bye, daemon=True).start()
             return True
         return False
+
+    def staff_close_all(self, pin):
+        """Chiude overlay E Passepartout. Solo a carrello vuoto, per non perdere una vendita."""
+        if str(pin) != str(CFG["staff_pin"]):
+            return "pin"
+        if state.get("has_cart") or state.get("pos_active"):
+            return "cart"
+        cmds.put(("close_all", None))
+        return "ok"
 
     def staff_pause(self, pin):
         if str(pin) != str(CFG["staff_pin"]):

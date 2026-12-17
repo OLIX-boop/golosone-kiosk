@@ -123,5 +123,12 @@
     "repo": "OLIX-boop/golosone-kiosk",
     "check_timeout_s": 6
   },
-  "after_pay_grace_s": 20
+  "after_pay_grace_s": 20,
+  "passepartout": {
+    "autostart": true,
+    "shortcut": "",
+    "title_re": "Passepartout",
+    "wait_s": 90
+  },
+  "close_with_passepartout_s": 10
 }

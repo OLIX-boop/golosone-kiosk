@@ -178,7 +178,8 @@
   .pinact{display:grid; grid-template-columns:repeat(3,1fr); gap:1.2vh}
   .pinbox .ver{font-size:1.7vh; color:var(--muted); margin-top:.4vh}
   .pinact button{font-size:2vh; font-weight:700; padding:2vh 0; border-radius:1.6vh; border:0; background:var(--ink); color:#fff}
-  .pinact button[data-a="exit"]{background:var(--err)}
+  .pinact button[data-a="exit"]{background:var(--wine)}
+  .pinact button[data-a="closeall"]{background:var(--err)}
   #logview{position:fixed; inset:0; background:#141010; color:#ddd; display:none; flex-direction:column; z-index:9}
   #logview.on{display:flex}
   #logview pre{flex:1; margin:0; padding:1.5vh 2vw; overflow:auto; font:1.45vh Consolas,monospace; white-space:pre-wrap; user-select:text}
@@ -308,6 +309,7 @@
       <button data-a="log">Log</button>
       <button data-a="update">Aggiorna</button>
       <button data-a="exit">Esci</button>
+      <button data-a="closeall">Chiudi tutto</button>
     </div>
   </div>
 </div>
@@ -338,7 +340,7 @@ const mock = {
   config(){ return Promise.resolve({brand:{nome:"Il Golosone",sottotitolo:"Panificio e Pasticceria · Cernusco sul Naviglio"},cancel_enabled:true,version:"demo"}); },
   refocus(){ return Promise.resolve(); },
   get_log(p){ return Promise.resolve(p==="1234" ? "12:00:00 demo log\n12:00:01 annullo riuscito" : null); },
-  staff_exit(p){ return Promise.resolve(p==="1234"); }, staff_update(p){ return Promise.resolve(p==="1234"); }, staff_pause(p){ return Promise.resolve(p==="1234"); }
+  staff_exit(p){ return Promise.resolve(p==="1234"); }, staff_update(p){ return Promise.resolve(p==="1234"); }, staff_close_all(p){ return Promise.resolve(p==="1234"?"ok":"pin"); }, staff_pause(p){ return Promise.resolve(p==="1234"); }
 };
 
 /* ---------- loop ---------- */
@@ -430,6 +432,10 @@ document.querySelector(".pinact").onclick=async e=>{
     if(t===null){ pin=""; $("dots").textContent="PIN errato"; return; }
     $("logtext").textContent=t; $("pin").classList.remove("on"); $("logview").classList.add("on");
     $("logtext").scrollTop=1e9; return; }
+  if(a==="closeall"){ const r = await api.staff_close_all(pin);
+    if(r==="ok"){ $("dots").textContent="Chiusura…"; }
+    else if(r==="cart"){ $("dots").textContent="Prima svuota il carrello"; }
+    else { pin=""; $("dots").textContent="PIN errato"; } return; }
   if(a==="update"){ const ok = await api.staff_update(pin);
     if(ok){ $("dots").textContent="Aggiornamento…"; } else { pin=""; $("dots").textContent="PIN errato"; } return; }
   const ok = a==="exit" ? await api.staff_exit(pin) : await api.staff_pause(pin);

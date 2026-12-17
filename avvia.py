@@ -276,6 +276,79 @@ def check_and_update():
         return None
 
 
+# --- Passepartout -----------------------------------------------------------------------
+def pp_cfg():
+    p = {"autostart": True, "shortcut": "", "title_re": "Passepartout", "wait_s": 90}
+    p.update(load_cfg().get("passepartout", {}))
+    return p
+
+
+def passepartout_window(title_re):
+    """True se c'e' una finestra visibile il cui titolo contiene Passepartout."""
+    if os.name != "nt":
+        return False
+    import ctypes
+    from ctypes import wintypes
+    u32 = ctypes.WinDLL("user32")
+    found = []
+    rx = re.compile(title_re, re.I)
+
+    @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    def cb(h, _):
+        if u32.IsWindowVisible(h):
+            n = u32.GetWindowTextLengthW(h)
+            if n:
+                buf = ctypes.create_unicode_buffer(n + 1)
+                u32.GetWindowTextW(h, buf, n + 1)
+                if rx.search(buf.value):
+                    found.append(buf.value)
+        return True
+    u32.EnumWindows(cb, 0)
+    return bool(found)
+
+
+def find_passepartout_shortcut(p):
+    """Il collegamento che il personale usa gia': da config, oppure cercato su desktop e menu Start."""
+    if p.get("shortcut") and os.path.exists(p["shortcut"]):
+        return p["shortcut"]
+    env = os.environ
+    sm = ("Microsoft", "Windows", "Start Menu", "Programs")
+    roots = [os.path.join(env.get("PUBLIC", os.path.join("C:" + os.sep, "Users", "Public")), "Desktop"),
+             os.path.join(env.get("USERPROFILE", ""), "Desktop"),
+             os.path.join(env.get("USERPROFILE", ""), "OneDrive", "Desktop"),
+             os.path.join(env.get("ProgramData", os.path.join("C:" + os.sep, "ProgramData")), *sm),
+             os.path.join(env.get("APPDATA", ""), *sm)]
+    for root in roots:
+        if not root or not os.path.isdir(root):
+            continue
+        for dirpath, _, files in os.walk(root):
+            for f in sorted(files):
+                if f.lower().endswith(".lnk") and "passepartout" in f.lower():
+                    return os.path.join(dirpath, f)
+    return None
+
+
+def start_passepartout():
+    """Apre Passepartout se non e' gia' aperto. Non aspetta: l'overlay compare da solo
+    appena trova la finestra KIOSK."""
+    p = pp_cfg()
+    if not p.get("autostart", True) or os.name != "nt":
+        return
+    if passepartout_window(p["title_re"]):
+        log("Passepartout gia' aperto")
+        return
+    lnk = find_passepartout_shortcut(p)
+    if not lnk:
+        log("collegamento di Passepartout non trovato: aprilo a mano "
+            "(oppure metti il percorso in config.json -> passepartout.shortcut)")
+        return
+    log("avvio Passepartout:", lnk)
+    try:
+        os.startfile(lnk)
+    except Exception as e:
+        log("avvio Passepartout fallito:", e)
+
+
 def single_instance():
     if os.name != "nt":
         return True
@@ -290,7 +363,8 @@ def main():
         log("avvio gia' in corso: esco")
         return
     log("versione", local_version())
-    just_updated = check_and_update()
+    start_passepartout()             # prima Passepartout (ci mette un po' a caricarsi)...
+    just_updated = check_and_update()  # ...intanto si controllano gli aggiornamenti
     crashes = []
     while True:
         t0 = time.time()
