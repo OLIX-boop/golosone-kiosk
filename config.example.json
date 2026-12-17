@@ -130,5 +130,6 @@
     "title_re": "Passepartout",
     "wait_s": 90
   },
-  "close_with_passepartout_s": 10
+  "close_with_passepartout_s": 10,
+  "cancel_settle_s": 4
 }

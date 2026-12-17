@@ -895,6 +895,7 @@ def pos_worker():
     pos = Pos()
     pending = None
     seen_pp = [0.0]  # ultima volta che Passepartout era aperto (0 = mai visto)
+    settle_until = [0.0]  # fino a quando ignorare il carrello vecchio dopo un annullo
     focus_t = [0.0]
     sig = None
     last_items = 0
@@ -924,6 +925,8 @@ def pos_worker():
         seen_pp[0] = time.time()
 
         try:
+            if cmd in ("scanned", "scan"):
+                settle_until[0] = 0  # nuova scansione: il carrello torna a contare subito
             if cmd == "scanned":  # il lettore ha scritto direttamente in Passepartout
                 code, bt, bp = arg
                 pending = {"t0": time.time(), "before": (bt, bp)}
@@ -964,7 +967,8 @@ def pos_worker():
                     log("pagamento non avviato:", e)
                     state["pay_error"] = time.time()
             elif cmd == "cancel":
-                do_cancel(pos)
+                if do_cancel(pos):
+                    settle_until[0] = time.time() + CFG.get("cancel_settle_s", 4)
                 sig = None
         except Exception as e:
             log("errore comando", cmd, e)
@@ -1011,6 +1015,12 @@ def pos_worker():
             elif (total, pieces) != sig or now - last_items > 5:  # griglia solo se qualcosa cambia
                 state["items"] = pos.read_items()
                 sig, last_items = (total, pieces), now
+            if time.time() < settle_until[0] and not pending:
+                # subito dopo un annullo: Passepartout sta ricreando il conto, una lettura
+                # del carrello vecchio non deve farlo ricomparire al cliente
+                total, pieces = "0,00", 0
+                state["items"] = []
+                sig = None
             state["total"], state["pieces"] = total, pieces
             state["has_cart"] = pieces > 0 or bool(state["items"])
             if pending:
@@ -1120,11 +1130,13 @@ def do_cancel(pos):
             log("annullo: errore durante i passi:", e)
         # unico criterio che conta: il carrello di Passepartout e' vuoto?
         if pos.wait_until(empty, 3):
+            state.update(items=[], pieces=0, has_cart=False, total="0,00")
             state["cancel_ok"] = time.time()
             log("annullo riuscito in %.1fs" % (time.time() - t0))
-        else:
-            state["cancel_error"] = time.time()
-            log("annullo fallito: pezzi ancora", pos.read_pieces())
+            return True
+        state["cancel_error"] = time.time()
+        log("annullo fallito: pezzi ancora", pos.read_pieces())
+        return False
     finally:
         pos.reset_cache()
         set_busy(False)
